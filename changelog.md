@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2 Beta - 2026-11-29
+
+### Fixed
+
+- Files downloaded from Gumroad keep their extensions, such as `.unitypackage` and `.zip`. Before, every Gumroad file was saved without one, so its Unity packages were not recognized and its ZIP files were not extracted. A file downloaded before this version gets its extension the next time it is downloaded: the copy you have is renamed where it is instead of a second copy being added, and a ZIP is then extracted.
+
+### Release notes
+
+- The Unity Bridge is unchanged and stays at [0.4.0 Beta](https://github.com/Yan-K/NekoNekoAsset-Public/releases/tag/v0.4.0); this release does not include Bridge files. Existing catalogue databases, device profiles, source checkpoints, identifiers and managed paths are retained, apart from the Gumroad file names above.
+- Bounded source verification does not establish full-library throughput or complete uncapped source coverage.
+
 ## 0.4.1 Beta - 2026-11-27
 
 ### Added
