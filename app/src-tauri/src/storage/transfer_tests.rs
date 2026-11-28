@@ -137,6 +137,43 @@ async fn selected_source_sibling_reuses_actual_extraction_after_archive_original
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[tokio::test]
+async fn a_store_renamed_files_copy_takes_the_new_name_beside_it_unless_shared_or_extracted() {
+    let root_path = crate::test_dir::TestDir::new("renamed-copy");
+    let root = json!({"id":"authored-root"});
+    let directory = "assets/Authored--stable/Authored 1.7--authored";
+    let old = format!("{directory}/Authored 1.7.10 (SRC)");
+    let name = "Authored 1.7.10 (SRC).unitypackage";
+    let path = root_path.join(&old);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"authored package bytes").unwrap();
+    let (hash, size) = io::hash_file(&path).unwrap();
+    let prior = json!({"id":"authored-final","fileId":"authored-file","rootId":"authored-root","relativePath":old,"productDirectory":"assets/Authored--stable","hash":hash,"sizeBytes":size,"status":"ready","originalAvailable":true});
+    let shared = json!({"id":"authored-other","rootId":"authored-root","relativePath":old});
+    let mut extracted = prior.clone();
+    extracted["extractedPath"] = json!("assets/Authored--stable/extracted/Authored");
+    for (prior, siblings) in [(&prior, vec![prior.clone(), shared]), (&extracted, vec![])] {
+        let renamed = rename_earlier_copy(prior, &siblings, &root, &root_path, name, &hash, size);
+        assert_eq!(renamed.await.unwrap(), None);
+        io::verify(&path, &hash, size).unwrap();
+    }
+    // A download whose bytes differ from the copy's leaves it where it is.
+    let other = io::key("other bytes");
+    let renamed = rename_earlier_copy(&prior, &[], &root, &root_path, name, &other, size);
+    assert_eq!(renamed.await.unwrap(), None);
+    let siblings = [prior.clone()];
+    let renamed = rename_earlier_copy(&prior, &siblings, &root, &root_path, name, &hash, size);
+    let relative = format!("{directory}/{name}");
+    assert_eq!(renamed.await.unwrap().as_deref(), Some(relative.as_str()));
+    assert!(!path.exists());
+    io::verify(&root_path.join(&relative), &hash, size).unwrap();
+    // Once renamed, the record holding the new name has nothing left to move.
+    let mut current = prior.clone();
+    current["relativePath"] = json!(relative);
+    let renamed = rename_earlier_copy(&current, &[], &root, &root_path, name, &hash, size);
+    assert_eq!(renamed.await.unwrap(), None);
+}
+
 #[test]
 fn only_transient_resolution_errors_retry_and_actionable_failures_remain_terminal() {
     // Stores raise capitalized codes, which reach storage classified at the store boundary.

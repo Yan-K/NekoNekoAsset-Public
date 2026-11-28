@@ -365,6 +365,52 @@ fn skipping_unbound_option_quote_preserves_files_paid_evidence_and_source_fields
 }
 
 #[test]
+fn a_saved_name_gains_its_extension_and_the_downloaded_revision_stays() {
+    let path = crate::test_dir::TestDir::new("gumroad-extension");
+    let catalogue = Catalogue::open(&path).unwrap();
+    let account = "authored-account";
+    let card = LibraryPurchase {
+        purchase_id: "authored-purchase".into(),
+        title: Some("Authored product".into()),
+        author: None,
+        thumbnail_url: None,
+        native_type: Some("digital".into()),
+        variant_name: None,
+        archived: false,
+        content_route: None,
+    };
+    // What a version that left the extension out read and stored.
+    let mut earlier = content(
+        "authored-product",
+        "authored-purchase",
+        "authored-file",
+        "AUTHORED_CAPABILITY",
+    );
+    earlier.files[0].name = Some("Authored 1.7.10 (SRC)".into());
+    let mut batch = RecordBatch::new(&catalogue);
+    project(&mut batch, account, &card, &earlier).unwrap();
+    batch.commit().unwrap();
+    let id = remote_file_id(account, "authored-product", &earlier.files[0]);
+    let mut downloaded = catalogue.get("remote_file", &id).unwrap().unwrap();
+    assert_eq!(downloaded["name"], "Authored 1.7.10 (SRC)");
+    downloaded["revision"] = json!("etag:authored");
+    downloaded["revisionBasis"] = json!("etag");
+    downloaded["requiresContentVerification"] = json!(false);
+    catalogue
+        .put("remote_file", &id, downloaded.clone())
+        .unwrap();
+    let mut later = earlier.clone();
+    later.files[0].extension = Some("unitypackage".into());
+    let mut batch = RecordBatch::new(&catalogue);
+    project(&mut batch, account, &card, &later).unwrap();
+    batch.commit().unwrap();
+    let file = catalogue.get("remote_file", &id).unwrap().unwrap();
+    assert_eq!(file["name"], "Authored 1.7.10 (SRC).unitypackage");
+    assert_eq!(file["sourceFingerprint"], downloaded["sourceFingerprint"]);
+    assert_eq!(file["revision"], "etag:authored");
+}
+
+#[test]
 fn public_body_enriches_owned_option_without_promoting_listing_price_or_unknown_body() {
     let path = crate::test_dir::TestDir::new("gumroad-public-body");
     let catalogue = Catalogue::open(&path).unwrap();

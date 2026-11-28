@@ -66,8 +66,48 @@ fn library() -> Value {
 fn content() -> Value {
     json!({"purchase":{"id":"authored-purchase","receipt_purchase_id":"authored-purchase","product_id":"authored-product","created_at":"2026-10-08T01:02:03Z","product_available":true},
             "content":{"content_items":[{"type":"folder","id":"authored-folder","name":"Originals","children":[
-                {"type":"file","id":"authored-file-one","file_name":"fixture.unitypackage","file_size":42,"pdf_stamp_enabled":false,"content_length":null,"download_url":"/r/authored-capability/product_files?product_file_ids[]=authored-file-one"},
-                {"type":"file","id":"authored-file-two","file_name":"guide.pdf","file_size":0,"pdf_stamp_enabled":false,"content_length":7,"download_url":"/r/authored-capability/product_files?product_file_ids[]=authored-file-two"}]}]}})
+                {"type":"file","id":"authored-file-one","file_name":"Authored 1.7.10 (SRC)","extension":"UNITYPACKAGE","file_size":42,"pdf_stamp_enabled":false,"content_length":null,"download_url":"/r/authored-capability/product_files?product_file_ids[]=authored-file-one"},
+                {"type":"file","id":"authored-file-two","file_name":"guide","extension":"PDF","file_size":0,"pdf_stamp_enabled":false,"content_length":7,"download_url":"/r/authored-capability/product_files?product_file_ids[]=authored-file-two"}]}]}})
+}
+
+#[test]
+fn saved_names_add_the_extension_the_page_shows_beside_the_name() {
+    let base = Url::parse("https://gumroad.com/d/authored-capability").unwrap();
+    let mut value = content();
+    let route = |id: &str| format!("/r/authored-capability/product_files?product_file_ids[]={id}");
+    value["content"]["content_items"][0]["children"]
+        .as_array_mut()
+        .unwrap()
+        .extend([
+            // Already in the name, the extension is not added twice.
+            json!({"type":"file","id":"authored-three","file_name":"notes.TXT","extension":"TXT","file_size":3,"download_url":route("authored-three")}),
+            // Taken from a name without one, it is not an extension.
+            json!({"type":"file","id":"authored-four","file_name":"Authored 1.7","extension":"10 (SRC)","file_size":4,"download_url":route("authored-four")}),
+            json!({"type":"file","id":"authored-five","file_name":"Authored 1.7.10 (VRC)","file_size":5,"download_url":route("authored-five")}),
+        ]);
+    let page = json!({"component":"UrlRedirects/DownloadPage","url":"/d/authored-capability","props":value});
+    let page = necessary_page(&page).unwrap();
+    let parsed = parse_content_props(&page["props"], &base, "authored-purchase", None).unwrap();
+    assert!(parsed.inventory_complete);
+    assert_eq!(
+        parsed
+            .files
+            .iter()
+            .map(|file| file.file_name().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "Authored 1.7.10 (SRC).unitypackage",
+            "guide.pdf",
+            "notes.TXT",
+            "Authored 1.7",
+            "Authored 1.7.10 (VRC)"
+        ]
+    );
+    // Source fingerprints keep reading the page's own name.
+    assert_eq!(
+        parsed.files[0].name.as_deref(),
+        Some("Authored 1.7.10 (SRC)")
+    );
 }
 
 #[test]

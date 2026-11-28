@@ -3272,14 +3272,15 @@ fn project(
         } else {
             purchase_ids.insert(observation.purchase_id.clone());
         }
-        let evidence = fingerprint(&json!([file.name, file.folders, file.size_bytes]));
+        // From the page's own name; the stored name adds the extension.
+        let evidence = source_fingerprint(file);
         let revision = previous
             .as_ref()
             .filter(|row| row["sourceFingerprint"] == evidence)
             .and_then(|row| row["revision"].as_str())
             .map(str::to_owned)
             .unwrap_or_else(|| format!("observed-{evidence}"));
-        batch.stage("remote_file", &id, json!({"id":id,"productId":product_id,"accountId":account,"store":"Gumroad","provider":"gumroad","source":"library","sourceBundleId":observation.source_bundle_id,"sourceFileId":file.file_id,"sourceProductId":file.source_product_id,"sourcePurchaseId":file.source_purchase_id,"purchaseIds":purchase_ids,"name":file.name,"sourceFolders":file.folders,"sizeBytes":file.size_bytes,"revision":revision,"sourceFingerprint":evidence,"revisionBasis":"unverifiedSourceMetadata","requiresContentVerification":true,"observedAt":now()}))?;
+        batch.stage("remote_file", &id, json!({"id":id,"productId":product_id,"accountId":account,"store":"Gumroad","provider":"gumroad","source":"library","sourceBundleId":observation.source_bundle_id,"sourceFileId":file.file_id,"sourceProductId":file.source_product_id,"sourcePurchaseId":file.source_purchase_id,"purchaseIds":purchase_ids,"name":file.file_name(),"sourceFolders":file.folders,"sizeBytes":file.size_bytes,"revision":revision,"sourceFingerprint":evidence,"revisionBasis":"unverifiedSourceMetadata","requiresContentVerification":true,"observedAt":now()}))?;
         file_ids.insert(id);
     }
     let mut entitlement = batch
@@ -3383,6 +3384,7 @@ fn merge_member_files(parent: &mut ContentObservation, files: Vec<gumroad::FileO
             previous.file_id == file.file_id && previous.source_product_id == file.source_product_id
         }) {
             if previous.name != file.name
+                || previous.extension != file.extension
                 || previous.size_bytes != file.size_bytes
                 || previous.access != file.access
             {

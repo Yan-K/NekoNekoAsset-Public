@@ -102,6 +102,59 @@ fn same_remote_identity(a: &Value, b: &Value) -> bool {
     .all(|key| a[*key] == b[*key])
 }
 
+/// When a store renames a file, as Gumroad's names gained their extensions, the file's
+/// identical copy under the earlier name takes the new name beside it rather than staying
+/// as a second copy. Only an unextracted copy no other record shares moves, and only onto
+/// a free name. Answers the copy's new relative path.
+async fn rename_earlier_copy(
+    prior: &Value,
+    siblings: &[Value],
+    root: &Value,
+    root_path: &Path,
+    name: &str,
+    hash: &str,
+    size: u64,
+) -> Result<Option<String>> {
+    let Some((old, (directory, earlier))) = prior["relativePath"]
+        .as_str()
+        .and_then(|old| old.rsplit_once('/').map(|split| (old, split)))
+    else {
+        return Ok(None);
+    };
+    if earlier == name
+        || prior["originalAvailable"] != true
+        || !prior["extractedPath"].is_null()
+        || prior["rootId"] != root["id"]
+        || prior["hash"] != hash
+        || prior["sizeBytes"] != size
+        || siblings.iter().any(|other| {
+            other["id"] != prior["id"]
+                && other["rootId"] == root["id"]
+                && other["relativePath"] == old
+        })
+    {
+        return Ok(None);
+    }
+    let relative = format!("{directory}/{name}");
+    let (from, to) = (
+        io::safe_join(root_path, old)?,
+        io::safe_join(root_path, &relative)?,
+    );
+    let hash = hash.to_owned();
+    let moved = tokio::task::spawn_blocking(move || -> Result<bool> {
+        if io::verify(&from, &hash, size).is_err()
+            || !std::fs::symlink_metadata(&to)
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        {
+            return Ok(false);
+        }
+        io::retry_busy(|| std::fs::rename(&from, &to))?;
+        Ok(true)
+    })
+    .await??;
+    Ok(moved.then_some(relative))
+}
+
 /// A source path as stored in the managed tree. Each name maps like any other store file
 /// name; empty, `.` and `..` segments are still refused.
 pub(super) fn managed_source_path(file: &Value) -> Result<String> {
@@ -1474,12 +1527,19 @@ impl StorageService {
         } = target;
         // A source tree always publishes bytes at the declared relative path.
         // BOOTH and Gumroad retain verified-content sharing within the product.
-        let mut duplicate = None;
-        for existing in if source_tree.is_some() {
+        let siblings = if source_tree.is_some() {
             Vec::new()
         } else {
             self.catalogue.related("artifact", product)?
-        } {
+        };
+        let renamed = match self.catalogue.get("artifact", &final_id)? {
+            Some(prior) if source_tree.is_none() => {
+                rename_earlier_copy(&prior, &siblings, root, root_path, name, &hash, size).await?
+            }
+            _ => None,
+        };
+        let mut duplicate = renamed.clone().map(Value::from);
+        for existing in siblings.into_iter().filter(|_| renamed.is_none()) {
             if existing["hash"] == hash
                 && existing["sizeBytes"] == size
                 && existing["rootId"] == root["id"]
@@ -1572,11 +1632,16 @@ impl StorageService {
         let mut updates = sibling_updates;
         let prior = self.catalogue.get("artifact", &final_id)?;
         source_expected.push(("artifact".into(), final_id.clone(), prior.clone()));
-        if let Some(mut prior) = prior {
+        // A renamed copy is this artifact now: it extracts again as a new download would.
+        if let Some(mut prior) = prior.filter(|_| renamed.is_none()) {
             if sibling_error.is_none()
                 && prior["status"] == "ready"
                 && prior["hash"] == hash
                 && prior["sizeBytes"] == size
+                // Its original elsewhere stays recorded, as an earlier copy, not left behind.
+                && (source_tree.is_some()
+                    || prior["originalAvailable"] != true
+                    || prior["relativePath"] == artifact["relativePath"])
                 && self.artifact_verified(&prior, root_path).await?
             {
                 artifact["status"] = json!("ready");

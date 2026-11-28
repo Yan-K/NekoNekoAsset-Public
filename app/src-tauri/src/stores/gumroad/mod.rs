@@ -120,6 +120,7 @@ fn needed_items(value: &Value) -> Value {
                         "id",
                         "name",
                         "file_name",
+                        "extension",
                         "file_size",
                         "pdf_stamp_enabled",
                         "download_url",
@@ -412,11 +413,31 @@ pub struct FileObservation {
     pub file_id: String,
     pub source_product_id: String,
     pub source_purchase_id: String,
+    /// The page's `file_name`, which leaves out the extension; source fingerprints use it.
     pub name: Option<String>,
+    /// The page's `extension`, which it shows in capitals, in lower case.
+    pub extension: Option<String>,
     pub folders: Vec<String>,
     pub size_bytes: Option<u64>,
     pub access: FileAccess,
     pub resolver: Option<TransientRoute>,
+}
+
+impl FileObservation {
+    /// The name a download is saved under: the page's name with its extension.
+    pub fn file_name(&self) -> Option<String> {
+        let name = self.name.as_deref()?;
+        Some(match &self.extension {
+            Some(extension)
+                if !name
+                    .to_ascii_lowercase()
+                    .ends_with(&format!(".{extension}")) =>
+            {
+                format!("{name}.{extension}")
+            }
+            _ => name.to_owned(),
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -511,6 +532,14 @@ fn file_items(
                     FileAccess::Unavailable
                 };
                 let name = optional_text(&item["file_name"]);
+                // Only a plain extension: one taken from a name without one can be any text.
+                let extension = item["extension"]
+                    .as_str()
+                    .filter(|value| {
+                        (1..=32).contains(&value.len())
+                            && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                    })
+                    .map(str::to_ascii_lowercase);
                 let has_additional_downloads = item["subtitle_files"]
                     .as_array()
                     .is_some_and(|items| items.iter().any(|item| item["download_url"].is_string()));
@@ -525,6 +554,7 @@ fn file_items(
                     source_product_id: String::new(),
                     source_purchase_id: String::new(),
                     name,
+                    extension,
                     folders: folders.to_vec(),
                     // content_length is playback duration/page count, not byte length.
                     // Stamping serves a different per-purchase PDF object from the original upload.

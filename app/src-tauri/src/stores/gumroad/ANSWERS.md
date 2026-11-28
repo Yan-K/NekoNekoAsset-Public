@@ -21,9 +21,17 @@ with the date and how you saw it.
   and a cancelled then retried download), every file through its file link's
   redirect, with matching hashes. Instrumented runs recorded every final GET (14 per
   run for 11 files) answering 200 and passing `validate_download_response`.
+- 2026-11-28, a purchase content page the human showed: every file shows its name and,
+  apart from it, its type in capitals (`UNITYPACKAGE`, `ZIP`). Gumroad's public source
+  sends these as `file_name` (the display name, normally without the extension) and
+  `extension` (the stored file's extension in capitals, or the detected type). Downloads
+  saved under `file_name` alone had no extension.
 
 ## How the code reads answers
 
+- A file is saved as `file_name` plus `.` and `extension` in lower case, unless the name
+  already ends with it or `extension` is not a plain run of letters and digits. Source
+  fingerprints use `file_name` alone.
 - Only the library can say the account is signed out (`AUTH_REQUIRED`). A content page
   that is not a success or not `UrlRedirects/DownloadPage` fails only that purchase
   (`PERMISSION_DENIED`).
