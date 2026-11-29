@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.3 Beta - 2026-11-29
+
+### Fixed
+
+- Opening the App no longer downloads your Gumroad and Jinxxy files again. Every sync, including the one the App starts when it opens, made files you had already downloaded look changed, so assets you downloaded whole were downloaded anew each time, and a Jinxxy file downloaded on its own read Not downloaded. A downloaded file now stays Ready until its store shows a different file.
+
+### Release notes
+
+- Jinxxy files downloaded before this version still read Not downloaded after the first sync. An asset you downloaded whole downloads once more by itself; a file you downloaded on its own needs Download once. The earlier copy stays where it is.
+- The Unity Bridge is unchanged and stays at [0.4.0 Beta](https://github.com/Yan-K/NekoNekoAsset-Public/releases/tag/v0.4.0); this release does not include Bridge files. Existing catalogue databases, device profiles, source checkpoints, identifiers and managed paths are retained.
+- Bounded source verification does not establish full-library throughput or complete uncapped source coverage.
+
 ## 0.4.2 Beta - 2026-11-29
 
 ### Fixed
