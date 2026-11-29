@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
-  "version": "0.4.2",
-  "sourceSha256": "30767adf4f1be567cd7e05931149df201d369c28f82c14f74830405afd83afa2",
-  "verifiedAt": "2026-11-28T16:17:32.781905Z",
+  "version": "0.4.3",
+  "sourceSha256": "92c2ced71d7c84ef3f9450ec45507e1b8622003f1d3467692cecda83efae1a67",
+  "verifiedAt": "2026-11-29T02:04:38.119270Z",
   "checks": {
     "storeMetadata": {
       "passed": true,
@@ -29,9 +29,9 @@
   },
   "aggregateEvidence": {
     "products": 175,
-    "attachedFiles": 1314,
+    "attachedFiles": 1301,
     "decodedThumbnails": 168,
-    "verifierExecutableSha256": "b8719aeff2d8d35351118ca511c323f032d1285da82fbfe90df95c2a84b1b2d1",
+    "verifierExecutableSha256": "e2783b6c4d11ca341d745ffdcd2f67b2a23b9406778729eb485c56195a4ecac1",
     "frozenPublicBuildInputs": 851,
     "actualNativeStoreAppVersionVerified": true,
     "metadataNormalSetupRestartVerified": true,
