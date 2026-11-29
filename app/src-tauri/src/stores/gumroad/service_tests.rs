@@ -408,6 +408,57 @@ fn a_saved_name_gains_its_extension_and_the_downloaded_revision_stays() {
     assert_eq!(file["name"], "Authored 1.7.10 (SRC).unitypackage");
     assert_eq!(file["sourceFingerprint"], downloaded["sourceFingerprint"]);
     assert_eq!(file["revision"], "etag:authored");
+    // Fetched once more, so the copy takes that name.
+    assert_eq!(file["requiresContentVerification"], true);
+}
+
+#[test]
+fn a_downloaded_file_stays_checked_across_syncs_until_the_page_shows_another() {
+    let path = crate::test_dir::TestDir::new("gumroad-checked");
+    let catalogue = Catalogue::open(&path).unwrap();
+    let account = "authored-account";
+    let card = LibraryPurchase {
+        purchase_id: "authored-purchase".into(),
+        title: Some("Authored product".into()),
+        author: None,
+        thumbnail_url: None,
+        native_type: Some("digital".into()),
+        variant_name: None,
+        archived: false,
+        content_route: None,
+    };
+    let page = content(
+        "authored-product",
+        "authored-purchase",
+        "authored-file",
+        "AUTHORED_CAPABILITY",
+    );
+    let id = remote_file_id(account, "authored-product", &page.files[0]);
+    let sync = |observation: &ContentObservation| {
+        let mut batch = RecordBatch::new(&catalogue);
+        project(&mut batch, account, &card, observation).unwrap();
+        batch.commit().unwrap();
+        catalogue.get("remote_file", &id).unwrap().unwrap()
+    };
+    assert_eq!(sync(&page)["requiresContentVerification"], true);
+    // What a finished download leaves on the record.
+    let mut downloaded = catalogue.get("remote_file", &id).unwrap().unwrap();
+    downloaded["revision"] = json!("etag:authored");
+    downloaded["revisionBasis"] = json!("etag");
+    downloaded["requiresContentVerification"] = json!(false);
+    catalogue.put("remote_file", &id, downloaded).unwrap();
+    for _ in 0..2 {
+        let file = sync(&page);
+        assert_eq!(file["requiresContentVerification"], false);
+        assert_eq!(file["revision"], "etag:authored");
+        assert_eq!(file["revisionBasis"], "etag");
+    }
+    let mut replaced = page.clone();
+    replaced.files[0].size_bytes = Some(43);
+    let file = sync(&replaced);
+    assert_eq!(file["requiresContentVerification"], true);
+    assert_ne!(file["revision"], "etag:authored");
+    assert_eq!(file["revisionBasis"], "unverifiedSourceMetadata");
 }
 
 #[test]

@@ -3274,13 +3274,21 @@ fn project(
         }
         // From the page's own name; the stored name adds the extension.
         let evidence = source_fingerprint(file);
-        let revision = previous
+        let name = file.file_name();
+        let unchanged = previous
             .as_ref()
-            .filter(|row| row["sourceFingerprint"] == evidence)
+            .filter(|row| row["sourceFingerprint"] == evidence);
+        let revision = unchanged
             .and_then(|row| row["revision"].as_str())
             .map(str::to_owned)
             .unwrap_or_else(|| format!("observed-{evidence}"));
-        batch.stage("remote_file", &id, json!({"id":id,"productId":product_id,"accountId":account,"store":"Gumroad","provider":"gumroad","source":"library","sourceBundleId":observation.source_bundle_id,"sourceFileId":file.file_id,"sourceProductId":file.source_product_id,"sourcePurchaseId":file.source_purchase_id,"purchaseIds":purchase_ids,"name":file.file_name(),"sourceFolders":file.folders,"sizeBytes":file.size_bytes,"revision":revision,"sourceFingerprint":evidence,"revisionBasis":"unverifiedSourceMetadata","requiresContentVerification":true,"observedAt":now()}))?;
+        // Bytes a download checked stay checked while the page shows the same file, or every
+        // sync would have the automatic downloads fetch them again. A saved name that gains
+        // its extension is fetched once more, which gives the copy that name.
+        let checked = unchanged
+            .filter(|row| row["requiresContentVerification"] == false && row["name"] == json!(name))
+            .and_then(|row| row["revisionBasis"].as_str());
+        batch.stage("remote_file", &id, json!({"id":id,"productId":product_id,"accountId":account,"store":"Gumroad","provider":"gumroad","source":"library","sourceBundleId":observation.source_bundle_id,"sourceFileId":file.file_id,"sourceProductId":file.source_product_id,"sourcePurchaseId":file.source_purchase_id,"purchaseIds":purchase_ids,"name":name,"sourceFolders":file.folders,"sizeBytes":file.size_bytes,"revision":revision,"sourceFingerprint":evidence,"revisionBasis":checked.unwrap_or("unverifiedSourceMetadata"),"requiresContentVerification":checked.is_none(),"observedAt":now()}))?;
         file_ids.insert(id);
     }
     let mut entitlement = batch

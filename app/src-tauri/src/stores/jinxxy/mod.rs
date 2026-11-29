@@ -1116,12 +1116,20 @@ fn stage_detail(
         let id = format!("jinxxy:{account}:{}:{}", detail.inventory_id, file.id);
         file_ids.push(id.clone());
         let revision = file_revision(file);
+        // With an update time the store names the file's version, which a download keeps as it
+        // keeps BOOTH's, so the next sync still finds the copy current and a ticket's revision
+        // check still matches. Without one, each download checks the bytes.
+        let basis = if file.updated_at.is_some() {
+            "source"
+        } else {
+            "jinxxyFileMetadata"
+        };
         batch.stage("remote_file", &id, json!({
             "id":id,"provider":"jinxxy","productId":product_id,"accountId":account,
             "sourceFileId":file.id,"inventoryId":detail.inventory_id,"name":source_file_name(&file.name)?,
             "sourceRelativePath":if file.compiled { None } else { Some(file.name.as_str()) },
             "deliveryKind":if file.compiled { "jinxxyCompiled3b" } else { "file" },
-            "sizeBytes":if file.compiled { None } else { file.size_bytes },"sourceSizeBytes":file.size_bytes,"revision":revision,"revisionBasis":"jinxxyFileMetadata",
+            "sizeBytes":if file.compiled { None } else { file.size_bytes },"sourceSizeBytes":file.size_bytes,"revision":revision,"revisionBasis":basis,
             "requiresContentVerification":file.updated_at.is_none(),"source":"library","observedAt":observed
         }))?;
     }
@@ -3007,11 +3015,13 @@ impl JinxxyService {
             .iter()
             .find(|offered| offered.id == source_file)
             .ok_or_else(|| anyhow::anyhow!("FILE_UNAVAILABLE"))?;
+        // A compiled file's saved size is the .3b a download produced, not the source's.
         ensure!(
-            file["sizeBytes"]
-                .as_u64()
-                .zip(offered.size_bytes)
-                .is_none_or(|(old, current)| old == current),
+            file["deliveryKind"] == "jinxxyCompiled3b"
+                || file["sizeBytes"]
+                    .as_u64()
+                    .zip(offered.size_bytes)
+                    .is_none_or(|(old, current)| old == current),
             "FILE_CHANGED"
         );
         ensure!(

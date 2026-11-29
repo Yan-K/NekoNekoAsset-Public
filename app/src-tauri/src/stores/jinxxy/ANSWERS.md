@@ -24,9 +24,14 @@ with the date and how you saw it.
   `.unitypackage` in each.
 - No compiled `.3b` download has completed yet; that flow was built from Jinxxy's
   public JavaScript.
+- 2026-11-29, download check with a sync after the downloads: both owned products' files
+  carry `updated_at`, and a second read gives the same name, time and size.
 
 ## How the code reads answers
 
+- A file's revision is its id, path, `updated_at` and size. With `updated_at` it counts as
+  the store's own version (`revisionBasis` `source`), which a download keeps, so the copy
+  stays current through later syncs; without it, every download checks the bytes again.
 - Only the inventory can say the account is signed out (`AUTH_REQUIRED`). A detail page,
   the file endpoint or a `.3b` request answering sign-in fails only that asset
   (`DOWNLOAD_RESOLVER_FAILED`), and the next ticket checks the account again.

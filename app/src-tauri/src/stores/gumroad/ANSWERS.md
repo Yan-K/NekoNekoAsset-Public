@@ -32,6 +32,9 @@ with the date and how you saw it.
 - A file is saved as `file_name` plus `.` and `extension` in lower case, unless the name
   already ends with it or `extension` is not a plain run of letters and digits. Source
   fingerprints use `file_name` alone.
+- The page gives no content revision, so a downloaded file stays checked while its
+  `file_name`, folders and `file_size` and the saved name stay the same; a seller's
+  replacement with the same name and size is fetched only by Redownload.
 - Only the library can say the account is signed out (`AUTH_REQUIRED`). A content page
   that is not a success or not `UrlRedirects/DownloadPage` fails only that purchase
   (`PERMISSION_DENIED`).

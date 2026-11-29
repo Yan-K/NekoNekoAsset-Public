@@ -1290,6 +1290,35 @@ fn download_cache_expires_and_rejects_changed_identity_or_file_revision() {
     assert!(!manifest.valid(PRODUCT, &changed, now));
 }
 #[test]
+fn a_dated_file_keeps_its_version_through_a_download() {
+    let path = crate::test_dir::TestDir::new("jinxxy-dated-version");
+    let catalogue = Catalogue::open(&path).unwrap();
+    let account = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    let undated = "444444444444444444";
+    let row = json!({"inventory_item":{"id":INVENTORY,"item":{"id":PRODUCT,"files":[
+        {"id":FILE,"file_name":"Pack/avatar.unitypackage","size":10,"updated_at":"2026-10-10T01:02:03Z"},
+        {"id":undated,"file_name":"Pack/readme.txt","size":20}
+    ]}}});
+    let detail = parse_detail(&[row], INVENTORY, Some(PRODUCT)).unwrap();
+    let mut batch = crate::booth::RecordBatch::new(&catalogue);
+    stage_detail(&mut batch, account, &detail, None, None).unwrap();
+    batch.commit().unwrap();
+    let files = catalogue.list("remote_file").unwrap();
+    let file = |id: &str| {
+        files
+            .iter()
+            .find(|f| f["sourceFileId"] == id)
+            .unwrap()
+            .clone()
+    };
+    // A download keeps a "source" revision (storage's bind_revision), so the next sync still
+    // finds the copy current instead of fetching it again.
+    assert_eq!(file(FILE)["revisionBasis"], "source");
+    assert_eq!(file(FILE)["requiresContentVerification"], false);
+    assert_eq!(file(undated)["revisionBasis"], "jinxxyFileMetadata");
+    assert_eq!(file(undated)["requiresContentVerification"], true);
+}
+#[test]
 fn flat_file_paths_preserve_siblings_subfolders_and_compiled_incompleteness() {
     let path = std::env::temp_dir().join(format!(
         "nna-authored-jinxxy-folders-{}",
