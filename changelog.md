@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.5 Beta - 2026-12-02
+
+### Fixed
+
+- The first start after restarting your computer opens a large library on a hard disk in seconds instead of most of a minute. The App now reads the library's database through once before using it, instead of jumping back and forth across the disk for each asset. Libraries on SSDs and network shares open as before.
+
+### Release notes
+
+- The Unity Bridge is unchanged and stays at [0.4.0 Beta](https://github.com/Yan-K/NekoNekoAsset-Public/releases/tag/v0.4.0); this release does not include Bridge files. Existing catalogue databases, device profiles, source checkpoints, identifiers and managed paths are retained.
+- Bounded source verification does not establish full-library throughput or complete uncapped source coverage.
+
 ## 0.4.4 Beta - 2026-12-02
 
 ### Fixed

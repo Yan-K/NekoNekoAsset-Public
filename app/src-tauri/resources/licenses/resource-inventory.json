@@ -1,7 +1,7 @@
 {
   "format": "NekoNekoAsset.PackagedResourceInventory",
   "formatVersion": 1,
-  "applicationVersion": "0.4.4",
+  "applicationVersion": "0.4.5",
   "sourceScope": "Exact explicit current Tauri resource mappings only; no private data, target tree, node_modules or toolchain payloads. This is expected-source inventory, not a claim the installer was executed or extracted.",
   "mappings": {
     "resources/tools/7zip/": "tools/7zip/",
@@ -52,7 +52,7 @@
     {
       "resourcePath": "licenses/dependency-ledger.json",
       "bytes": 852125,
-      "sha256": "c599e80b088cfa48660d1c06bdb27062492dc1607902204ac95c6ffee1a90a50"
+      "sha256": "6b9741f6160ec2da423b3d6525fee3e428868e8e17dadf58255783db2746aafa"
     },
     {
       "resourcePath": "licenses/frontend/NOTICES.txt",
@@ -457,7 +457,7 @@
     {
       "resourcePath": "licenses/supplemental/index.json",
       "bytes": 97652,
-      "sha256": "b0d6458010173fda88e726dd39a7d9d160ef761eaa795b5683b516135454fce9"
+      "sha256": "42c9f2b1df53ba657cd328d7a3e3cd3d4219b71b6127dd0bb202f96e12e3b8dc"
     },
     {
       "resourcePath": "licenses/supplemental/published/fxhash-0.2.1/LEGAL-HEADER.txt",

@@ -1,7 +1,7 @@
 {
   "format": "NekoNekoAsset.ThirdPartyLicenseLedger",
   "formatVersion": 1,
-  "cargoLockSha256": "bc47caa502927b8aaab46bdd54332c05e1e05a79ae4b21cbc2d52287a3b29313",
+  "cargoLockSha256": "cad36de019096b88100cfe0c40bb3eb840d9fd2da666631870b4a1f45e74dead",
   "pnpmLockSha256": "35616ec56ec141eae8f5374a5e76e516196931fcb6b1145c917dfdcd0e9ee256",
   "scopeNotes": [
     "Rust entries conservatively cover every exact current Cargo.lock package, including build-only and conditional-platform crates, and retain previously recorded original legal documents; they are not a claim that every entry ships in the Windows executable.",
@@ -23370,7 +23370,7 @@
     "provenance": "Original standard-library copyright document from the installed rustup component identified by its local official distribution manifest; the binary component archive was not downloaded or revalidated in this notice task.",
     "scope": "Attribution for the Rust standard library linked into the application, not redistribution of Rust compiler, cargo or other toolchain executables."
   },
-  "supplementalIndexSha256": "b0d6458010173fda88e726dd39a7d9d160ef761eaa795b5683b516135454fce9",
+  "supplementalIndexSha256": "42c9f2b1df53ba657cd328d7a3e3cd3d4219b71b6127dd0bb202f96e12e3b8dc",
   "supplementalProvenanceLimits": [
     {
       "name": "fxhash",
