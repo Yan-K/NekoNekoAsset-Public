@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "scope": "Exact Cargo.lock packages lacking recursively discoverable standalone legal files in the published public crate cache. This index does not claim target inclusion.",
   "generatedDate": "2026-10-09",
-  "cargoLockSha256": "0b584c194c17add63aaec1deec4735b661aac3469e5c38d9dbc4ee70a09c86cf",
+  "cargoLockSha256": "bc47caa502927b8aaab46bdd54332c05e1e05a79ae4b21cbc2d52287a3b29313",
   "packages": [
     {
       "name": "alloc-stdlib",

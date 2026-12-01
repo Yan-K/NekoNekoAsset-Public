@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.4 Beta - 2026-12-02
+
+### Fixed
+
+- The App's window no longer stops responding while your library opens. It waited for the library before showing anything, so the first start after restarting the computer, with a large library on a hard disk, could leave it marked Not responding for a minute or two. It now shows Opening library at once and stays responsive.
+- Opening a library no longer reads through all of your downloads each time to look for files left by versions before 0.4.0. It looks once per library; on a hard disk after a restart, that search took most of a minute.
+
+### Release notes
+
+- The first start with 0.4.4 still looks for those files once for each library.
+- On a hard disk, a large library can still take a while to open the first time after a restart, now behind Opening library.
+- The Unity Bridge is unchanged and stays at [0.4.0 Beta](https://github.com/Yan-K/NekoNekoAsset-Public/releases/tag/v0.4.0); this release does not include Bridge files. Existing catalogue databases, device profiles, source checkpoints, identifiers and managed paths are retained.
+- Bounded source verification does not establish full-library throughput or complete uncapped source coverage.
+
 ## 0.4.3 Beta - 2026-11-29
 
 ### Fixed
