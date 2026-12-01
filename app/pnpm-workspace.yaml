@@ -1,2 +1,5 @@
 allowBuilds:
   esbuild: true
+# Hard links let TypeScript on CI's Windows runners reach type files by their store
+# paths, outside their packages (0.4.5's CI). Copies keep every file in its package.
+packageImportMethod: copy
