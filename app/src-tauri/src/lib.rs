@@ -1722,7 +1722,9 @@ pub fn run() {
         .expect("NekoNekoAsset could not start");
 }
 
-/// Opens the selected library or the setup state, then starts the long-lived workers.
+/// Shows the main window, then opens the selected library or the setup state off the UI
+/// thread. Opening reads the library's disk, which takes most of a minute on a cold hard
+/// disk; meanwhile the window shows Opening library instead of not responding.
 fn setup_library(
     app: &mut tauri::App,
     main_visible: bool,
@@ -1741,18 +1743,74 @@ fn setup_library(
         manage_pending_reset(app, data_dir);
         return Ok(());
     }
-    let (catalogue, mut status, setup) = select_library(&data_dir);
-    let Some(catalogue) = catalogue else {
-        app.manage(LibraryHost {
-            device_dir: data_dir,
-            status: Mutex::new(status),
-            services: Mutex::new(None),
-            setup: Mutex::new(setup),
-            opening: AtomicBool::new(false),
-            next_catalogue: Mutex::new(None),
-            switching: Mutex::new(None),
+    // The device's own locator names the library and its language for Opening library.
+    let selection = profile::selected_library(&data_dir).ok().flatten();
+    app.manage(LibraryHost {
+        device_dir: data_dir.clone(),
+        status: Mutex::new(LibraryStatus {
+            state: "blocked".into(),
+            path: selection.as_ref().map(|selection| selection.path.clone()),
+            default_path: None,
+            error_code: Some("library_opening".into()),
+            locale: selection.map_or_else(|| "en".into(), |selection| selection.locale),
+            missing_credentials: vec![],
+        }),
+        services: Mutex::new(None),
+        setup: Mutex::new(None),
+        opening: AtomicBool::new(true),
+        next_catalogue: Mutex::new(None),
+        switching: Mutex::new(None),
+    });
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let opener = handle.clone();
+        let opened =
+            tauri::async_runtime::spawn_blocking(move || open_launch_library(&opener, &data_dir))
+                .await;
+        let host = handle.state::<LibraryHost>();
+        let (status, services, setup) = opened.unwrap_or_else(|_| {
+            let mut status = host
+                .status
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            status.error_code = Some("worker_failed".into());
+            (status, None, None)
         });
-        return Ok(());
+        // Publish before clearing `opening`, so a status read that sees it cleared sees this.
+        *host
+            .setup
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = setup;
+        *host
+            .services
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = services.clone();
+        *host
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = status;
+        host.opening.store(false, Ordering::Release);
+        // Setup needs only explicit account/login commands. Starting the
+        // long-lived workers there would retain an old library after a new
+        // location choice and could begin downloads before Finish.
+        if let Some(services) = services.filter(|services| !services.setup_only) {
+            listen_for_source_changes(&handle, &services.storage);
+            spawn_startup_work(&handle, services);
+        }
+        changed(&handle, "library");
+    });
+    Ok(())
+}
+
+/// The status, services and setup state of the library chosen at launch.
+fn open_launch_library(
+    app: &tauri::AppHandle,
+    data_dir: &std::path::Path,
+) -> (LibraryStatus, Option<Services>, Option<SetupState>) {
+    let (catalogue, mut status, setup) = select_library(data_dir);
+    let Some(catalogue) = catalogue else {
+        return (status, None, setup);
     };
     let prepared = (|| -> anyhow::Result<Services> {
         if let Some(preferences) = catalogue.get("preferences", "app")? {
@@ -1760,7 +1818,7 @@ fn setup_library(
                 status.locale = locale.into();
             }
         }
-        let services = Services::new(catalogue.clone(), &data_dir)?;
+        let services = Services::new(catalogue.clone(), data_dir)?;
         app.asset_protocol_scope()
             .allow_directory(catalogue.data_dir().join("media"), true)?;
         app.asset_protocol_scope()
@@ -1770,47 +1828,14 @@ fn setup_library(
         }
         Ok(services)
     })();
-    let services = match prepared {
-        Ok(services) => services,
+    match prepared {
+        Ok(services) => (status, Some(services), None),
         Err(error) => {
             status.state = "blocked".into();
             status.error_code = Some(UiError::from_library_error(&error).code);
-            app.manage(LibraryHost {
-                device_dir: data_dir,
-                status: Mutex::new(status),
-                services: Mutex::new(None),
-                setup: Mutex::new(None),
-                opening: AtomicBool::new(false),
-                next_catalogue: Mutex::new(None),
-                switching: Mutex::new(None),
-            });
-            return Ok(());
+            (status, None, None)
         }
-    };
-    let setup_only = services.setup_only;
-    let stores = services.stores.clone();
-    let storage = services.storage.clone();
-    let ai_jobs = services.ai_jobs.clone();
-    let unity = services.unity.clone();
-    let licenses = services.licenses.clone();
-    app.manage(LibraryHost {
-        device_dir: data_dir,
-        status: Mutex::new(status),
-        services: Mutex::new(Some(services)),
-        setup: Mutex::new(None),
-        opening: AtomicBool::new(false),
-        next_catalogue: Mutex::new(None),
-        switching: Mutex::new(None),
-    });
-    // Setup needs only explicit account/login commands. Starting the
-    // long-lived workers here would retain an old library after a new
-    // location choice and could begin downloads before Finish.
-    if setup_only {
-        return Ok(());
     }
-    listen_for_source_changes(app, &storage);
-    spawn_startup_work(app, catalogue, storage, stores, ai_jobs, unity, licenses);
-    Ok(())
 }
 
 /// An interrupted reset finishes before anything opens; the App then returns to setup.
@@ -1981,7 +2006,7 @@ fn select_library(
 }
 
 /// Source changes and new sessions reevaluate automatic downloads.
-fn listen_for_source_changes(app: &tauri::App, storage: &Arc<StorageService>) {
+fn listen_for_source_changes(app: &tauri::AppHandle, storage: &Arc<StorageService>) {
     let automatic_storage = storage.clone();
     app.listen("nna:changed", move |event| {
         let Ok(change) = serde_json::from_str::<ipc::Change>(event.payload()) else {
@@ -2010,16 +2035,17 @@ fn listen_for_source_changes(app: &tauri::App, storage: &Arc<StorageService>) {
 
 /// Starts the workers once any installer has released the gate, syncs connected accounts
 /// and then watches the library for changes from other devices.
-fn spawn_startup_work(
-    app: &tauri::App,
-    catalogue: Catalogue,
-    storage: Arc<StorageService>,
-    stores: Arc<StoreService>,
-    ai_jobs: Arc<ai::jobs::AiJobs>,
-    unity: Arc<unity::UnityService>,
-    licenses: licenses::LicenseService,
-) {
-    let handle = app.handle().clone();
+fn spawn_startup_work(handle: &tauri::AppHandle, services: Services) {
+    let Services {
+        catalogue,
+        storage,
+        stores,
+        ai_jobs,
+        unity,
+        licenses,
+        ..
+    } = services;
+    let handle = handle.clone();
     let startup_gate = handle.state::<NativeOperationGate>().0.clone();
     tauri::async_runtime::spawn(async move {
         // A failed installer releases this gate and startup work resumes normally.

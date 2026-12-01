@@ -125,7 +125,8 @@ export function useNative({
         setLocale(status.locale as Locale);
       if (status.state === 'blocked') {
         setLibraryReady(false);
-        setLoaded(true);
+        // The library chosen at launch is still opening; its change event reloads.
+        if (status.errorCode !== 'library_opening') setLoaded(true);
         return;
       }
       const state: NativeState = withPreferences(
@@ -403,8 +404,11 @@ export function useNative({
         if (active) dispose = stop;
         else stop();
       })
-      .catch(report);
-    void reload();
+      .catch(report)
+      // Load after the listener exists, so the event that ends opening at launch reaches it.
+      .finally(() => {
+        if (active) void reload();
+      });
     return () => {
       active = false;
       dispose?.();

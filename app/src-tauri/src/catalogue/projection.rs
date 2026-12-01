@@ -285,6 +285,9 @@ pub(super) fn reconcile_ready_badges(conn: &Connection) -> Result<()> {
     tx.commit()?;
     Ok(())
 }
+/// The release whose earlier projections `unlisted_kept_files` and `listed_refused_files`
+/// find. Opening checks each library once per value, so raise it with a new case.
+pub(super) const FILE_MARKS_VERSION: &str = "0.4.0";
 /// Store products whose projection predates kept files: a downloaded file that
 /// no grant lists any more is recorded but not yet shown. Reads compact rows only.
 pub(super) fn unlisted_kept_files(conn: &Connection) -> Result<Vec<String>> {

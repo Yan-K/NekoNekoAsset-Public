@@ -187,6 +187,15 @@ fn store_dropped_downloads_and_added_files_stay_listed_while_their_bytes_do() {
     );
 }
 
+/// Stores a projection as a build before `FILE_MARKS_VERSION` left it. Those builds never
+/// marked the library as checked.
+fn store_earlier_projection(c: &Catalogue, sql: &str) {
+    let conn = c.inner.lock().unwrap();
+    conn.execute(sql, []).unwrap();
+    conn.execute("DELETE FROM meta WHERE key='file_marks_version'", [])
+        .unwrap();
+}
+
 #[test]
 fn reopen_lists_downloads_dropped_before_kept_files_existed() {
     let fixture = Fixture::new();
@@ -212,11 +221,9 @@ fn reopen_lists_downloads_dropped_before_kept_files_existed() {
         .unwrap();
     }
     c.put("artifact", "a-old", json!({"id":"a-old","productId":"p","fileId":"old","revision":"r1","status":"ready","originalAvailable":true})).unwrap();
-    {
-        // The projection an earlier version stored: only the grant's file.
-        let conn = c.inner.lock().unwrap();
-        conn.execute("UPDATE products SET body=json_set(json_remove(body,'$.files[1]','$.keptFiles'),'$.total',1,'$.knownFileCount',1),summary=json_set(json_remove(summary,'$.keptFiles'),'$.total',1,'$.knownFileCount',1) WHERE id='p'", []).unwrap();
-    }
+    // The projection an earlier version stored: only the grant's file.
+    let grant_only = "UPDATE products SET body=json_set(json_remove(body,'$.files[1]','$.keptFiles'),'$.total',1,'$.knownFileCount',1),summary=json_set(json_remove(summary,'$.keptFiles'),'$.total',1,'$.knownFileCount',1) WHERE id='p'";
+    store_earlier_projection(&c, grant_only);
     assert_eq!(projection(&c, "p")["files"].as_array().unwrap().len(), 1);
     drop(c);
     let reopened = fixture.open();
@@ -232,6 +239,18 @@ fn reopen_lists_downloads_dropped_before_kept_files_existed() {
     let revisions = reopened.change_domains().unwrap();
     drop(reopened);
     assert_eq!(fixture.open().change_domains().unwrap(), revisions);
+    // A checked library is not searched again at open, which on a cold hard disk took
+    // most of a minute: the same projection stored now stays as it is.
+    let c = fixture.open();
+    c.inner.lock().unwrap().execute(grant_only, []).unwrap();
+    drop(c);
+    assert_eq!(
+        projection(&fixture.open(), "p")["files"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -287,11 +306,8 @@ fn a_refused_file_leaves_the_list_and_search_and_reopen_drops_one_listed_before(
         (json!(1), json!("ready"))
     );
     assert_eq!(found(&c, "gone.zip"), 0);
-    {
-        // The projection an earlier version stored: the refused file still listed.
-        let conn = c.inner.lock().unwrap();
-        conn.execute("UPDATE products SET body=json_set(json_insert(body,'$.files[#]',json('{\"id\":\"gone\",\"name\":\"gone.zip\",\"status\":\"unknown\"}')),'$.total',2,'$.status','attention'),status='attention' WHERE id='p'", []).unwrap();
-    }
+    // The projection an earlier version stored: the refused file still listed.
+    store_earlier_projection(&c, "UPDATE products SET body=json_set(json_insert(body,'$.files[#]',json('{\"id\":\"gone\",\"name\":\"gone.zip\",\"status\":\"unknown\"}')),'$.total',2,'$.status','attention'),status='attention' WHERE id='p'");
     assert_eq!(projection(&c, "p")["files"].as_array().unwrap().len(), 2);
     drop(c);
     let reopened = fixture.open();
@@ -362,15 +378,11 @@ fn a_file_whose_free_offer_ended_keeps_its_mark_through_clear_and_reopen() {
     )
     .unwrap();
     assert_eq!(marked(&c), ["ended"]);
-    {
-        // The projection an earlier version stored: the file without its mark.
-        let conn = c.inner.lock().unwrap();
-        conn.execute(
-            "UPDATE products SET body=json_remove(body,'$.files[0].offerEnded') WHERE id='p'",
-            [],
-        )
-        .unwrap();
-    }
+    // The projection an earlier version stored: the file without its mark.
+    store_earlier_projection(
+        &c,
+        "UPDATE products SET body=json_remove(body,'$.files[0].offerEnded') WHERE id='p'",
+    );
     assert!(marked(&c).is_empty());
     drop(c);
     let reopened = fixture.open();
@@ -379,16 +391,11 @@ fn a_file_whose_free_offer_ended_keeps_its_mark_through_clear_and_reopen() {
     let revisions = reopened.change_domains().unwrap();
     drop(reopened);
     assert_eq!(fixture.open().change_domains().unwrap(), revisions);
-    {
-        // A stored projection that shows the ended file as a failure.
-        let c = fixture.open();
-        let conn = c.inner.lock().unwrap();
-        conn.execute(
-            "UPDATE products SET body=json_set(body,'$.files[0].status','failed',             '$.files[0].errorCode','free_offer_unavailable') WHERE id='p'",
-            [],
-        )
-        .unwrap();
-    }
+    // A stored projection that shows the ended file as a failure.
+    store_earlier_projection(
+        &fixture.open(),
+        "UPDATE products SET body=json_set(body,'$.files[0].status','failed',             '$.files[0].errorCode','free_offer_unavailable') WHERE id='p'",
+    );
     let reopened = fixture.open();
     let file = projection(&reopened, "p")["files"][0].clone();
     assert_eq!(
@@ -473,10 +480,7 @@ fn a_failed_download_keeps_attention_through_clear_until_dismissed_or_retried() 
     // A projection an earlier version stored shows `b`'s failed attempt as not downloaded.
     c.put("artifact","pending-b",json!({"id":"pending-b","productId":"p","fileId":"b","revision":null,"status":"notDownloaded","errorCode":"network_failed","originalAvailable":false})).unwrap();
     assert_eq!(projection(&c, "p")["status"], "attention");
-    {
-        let conn = c.inner.lock().unwrap();
-        conn.execute("UPDATE products SET body=json_remove(json_set(body,'$.files[1].status','notDownloaded','$.status','partial'),'$.files[1].errorCode'),status='partial' WHERE id='p'", []).unwrap();
-    }
+    store_earlier_projection(&c, "UPDATE products SET body=json_remove(json_set(body,'$.files[1].status','notDownloaded','$.status','partial'),'$.files[1].errorCode'),status='partial' WHERE id='p'");
     assert_eq!(projection(&c, "p")["status"], "partial");
     drop(c);
     let reopened = fixture.open();
